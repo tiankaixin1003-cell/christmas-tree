@@ -1,0 +1,35 @@
+*{box-sizing:border-box} :root{color-scheme:dark;--ivory:#f5edda;--gold:#dfbd85}body{margin:0;color:var(--ivory);background:#070e1b;font-family:"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}#scene,#land{position:fixed;inset:0;width:100%;height:100%}#scene{touch-action:none;cursor:grab}#scene:active{cursor:grabbing}button,label{font:inherit;cursor:pointer}button{color:inherit}button:focus-visible,label:focus-within{outline:2px solid #fff;outline-offset:4px}header{position:fixed;inset:0 4.4% auto;display:flex;align-items:center;justify-content:space-between;padding:25px 0;border-bottom:1px solid #d9c79925;pointer-events:none}.brand{display:flex;gap:12px;align-items:center;font:23px Georgia,serif}.brand i{font-weight:400;color:var(--gold)}.emblem{font:32px Georgia;color:var(--gold)}button{border:0}.glass,.dock{background:#101d29c9;border:1px solid #ddc99743;backdrop-filter:blur(12px)}.glass{border-radius:30px;padding:8px 13px;font-size:13px;pointer-events:auto}.glass b{border:1px solid #e5d5b9a8;margin-left:6px;border-radius:50%;font:12px Georgia;display:inline-grid;place-items:center;width:16px;height:16px}.intro{position:fixed;top:33%;left:8%;pointer-events:none}.eyebrow{display:flex;align-items:center;gap:12px;color:var(--gold);letter-spacing:.28em;font-size:13px}.eyebrow span{width:29px;height:1px;background:var(--gold)}h1{font:normal clamp(62px,6.9vw,124px)/.9 Georgia,"Times New Roman",serif;letter-spacing:-.055em;margin:24px 0}h1 i{font-weight:400;color:#f0d5a6}.intro p{font-size:15px;line-height:1.95;color:#d8d7d2;letter-spacing:.12em}.primary{pointer-events:auto;margin-top:9px;background:#edd6ac;color:#262322;padding:13px 19px;border-radius:30px;display:flex;align-items:center;gap:10px;font-weight:600;font-size:14px}.primary:hover{background:#ffe8bf}svg{display:block;width:20px;height:20px}.intro #feedback{max-width:265px;margin-top:12px;font-size:13px;color:#dfdccf}footer{position:fixed;bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);text-align:center}.dock{padding:5px;display:flex;border-radius:40px;gap:2px}.dock button{display:flex;align-items:center;justify-content:center;white-space:nowrap;gap:8px;background:transparent;color:#dbdce0;border-radius:26px;padding:10px 17px;font-size:14px}.dock button[aria-pressed=true]{background:#e4cda5;color:#292720}.dock button:hover{box-shadow:inset 0 0 0 1px #d1bf964f}footer small{display:block;margin-top:10px;font-size:12px;color:#bcc5c9;letter-spacing:.12em}footer small span{margin:0 5px}dialog{padding:32px;width:min(380px,89vw);border-radius:20px;border:1px solid #c5ac795c;background:#11232c;color:var(--ivory);box-shadow:0 16px 80px #0008}dialog::backdrop{background:#020711aa;backdrop-filter:blur(5px)}.close{position:absolute;right:12px;top:12px;border-radius:50%;font:24px/30px Georgia;background:#152029cb;width:32px;height:32px;z-index:1}h2{font:normal 25px Georgia,serif}dl{display:grid;grid-template-columns:auto 1fr;gap:16px 12px;font-size:14px}dt{color:#dfc99c}dd{margin:0}dialog p{font-size:14px;line-height:1.75;color:#c2c9c8}#postcard{padding:0;background:#f3ead7;color:#342e25}#postcard .close{color:white}#cardArt{height:170px;background:#112337}#mini,#photo{width:100%;height:100%;object-fit:cover}.cardBody{padding:23px 26px}.cardBody .eyebrow{color:#76603e}.cardBody h2{margin:14px 0}.cardBody p{color:#655d55}.cardActions{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #baa98e;padding-top:14px}.cardActions button,.cardActions label{color:#564933;background:transparent;font-size:14px}.cardActions input{position:absolute;width:1px;height:1px;opacity:0}#video{position:fixed;right:4%;bottom:5%;width:100px;border-radius:9px;transform:scaleX(-1)}[hidden]{display:none!important}
+@media(max-width:700px){header{padding:13px 0}.brand{font-size:19px}.emblem{font-size:26px}.intro{top:11%;left:7%}.eyebrow{font-size:12px}h1{font-size:clamp(46px,9vw,62px);margin:12px 0}h1 br{display:none}h1 i:before{content:" "}.intro p{font-size:13px;line-height:1.55;margin:8px 0}.primary{padding:8px 13px;font-size:13px}.intro #feedback{margin-top:5px;font-size:12px}.dock button{flex-direction:column;gap:3px;padding:7px 12px;font-size:13px}.dock{border-radius:20px}.dock button{border-radius:15px}#video{width:65px;bottom:100px}.intro p br{display:none}}@media(max-height:560px) and (min-width:701px){header{padding:8px 0}.intro{top:19%}h1{font-size:54px;margin:12px 0}.intro p{margin:6px 0}footer{bottom:7px}}
+
+#postcard{
+  width:min(350px,94vw);max-height:94vh;overflow:auto;
+  padding:28px 12px 12px;border:0;border-radius:0;
+  background:transparent;box-shadow:none;color:#fff2d6;
+}
+#postcard::backdrop{background:rgba(6,13,22,.46);backdrop-filter:blur(1.5px)}
+#postcard .close{right:4px;top:2px;background:#15232fe6;color:#fff1d6}
+#cardArt{
+  width:min(190px,44.5vw,50vh);height:auto;aspect-ratio:1;margin:0 auto;
+  padding:4px;position:relative;
+  transform:perspective(780px) rotateY(-10deg) rotateX(2deg) rotateZ(-1deg);
+  background:linear-gradient(120deg,#ffe9a3,#966528 25%,#f4da8d 49%,#a27735 72%,#fce4a0);
+  box-shadow:1px 1px #b58c46,2px 2px #9a7233,3px 3px #8a622b,4px 4px #775123,
+    5px 5px #573e22,8px 12px 16px #02070ab3,0 0 20px #ffda8b24;
+}
+.frame-bevel{height:100%;padding:4px;border:4px solid;border-color:#ead298 #b38846 #775124 #e0ba73;
+  background:linear-gradient(45deg,#936d33,#f8df9d 47%,#8f672d 52%,#dcbd79);
+  box-shadow:inset 0 0 0 1px #735122,0 0 0 1px #9f773f}
+.frame-opening{position:relative;height:100%;overflow:hidden;border:2px solid #503b21;outline:1px dotted #ffecb0;background:#12222c}
+.frame-opening::after{content:"";position:absolute;inset:0;pointer-events:none;
+  box-shadow:inset 1px 2px 4px #1e130b99;background:linear-gradient(125deg,#fff8de10,transparent 40%)}
+#cardArt canvas,#cardArt img{display:block;width:100%;height:100%;object-fit:cover}
+#postcard .cardBody{margin:16px auto 0;padding:14px 16px 8px;text-align:center;color:#f6e8cb;
+  background:#0a1925e8;border:1px solid #a98b575c;border-radius:13px}
+#postcard .eyebrow{justify-content:center;color:#d9bf8e}
+#postcard h2{margin:8px 0;font-size:21px}
+#postcard p{margin:6px 0 10px;color:#e1dace}
+#postcard .cardActions{border-color:#c2a98144;padding-top:2px}
+#postcard .cardActions button,#postcard .cardActions label{padding:10px;color:#f1d59c}
+.header-actions{display:flex;align-items:center;gap:8px}.music-toggle span:first-child{color:var(--gold);font-size:1.05em}
+#postcard .cardActions .music-toggle{font-size:13px;border:0;box-shadow:none;backdrop-filter:none}
+@media(max-width:400px){.header-actions{gap:4px}.header-actions .glass{padding:7px 9px}}
