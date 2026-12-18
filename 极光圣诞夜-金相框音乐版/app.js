@@ -42,19 +42,182 @@ let candidate="",since=0,confirmed="",lastPalm=null;
 function handsResult(result){let p=result.multiHandLandmarks?.[0],t=performance.now();if(!p){lastPalm=null;if(candidate!=="away"){candidate="away";since=t}if(t-since>350)confirmed="";return}
  if(lastPalm!==null&&!card.open&&!guide.open)rotation+=(lastPalm-p[9].x)*5;lastPalm=p[9].x;
  let input=classify(p);if(input!==candidate){candidate=input;since=t;return}if(t-since<190||input===confirmed)return;confirmed=input;if(input&&!guide.open&&(!card.open||input==="card"))act(input)}
-let library=null;
-function loadHands(){if(!library)library=new Promise((resolve,reject)=>{let s=document.createElement("script");s.src="hands/hands.js";s.onload=resolve;s.onerror=()=>{library=null;s.remove();reject(Error("model"))};document.head.append(s)});return library}
-const cam=$("camera"),video=$("video");
-function stopCamera(text){run++;live=false;stream?.getTracks().forEach(track=>track.stop());stream=null;video.srcObject=null;video.hidden=true;cam.querySelector("span").textContent="开启隔空手势";msg.textContent=text;candidate=confirmed="";lastPalm=null}
-cam.onclick=async()=>{if(live){stopCamera("已关闭摄像头");return}let session=++run;cam.disabled=true;try{
- if(!navigator.mediaDevices?.getUserMedia)throw Error("secure");msg.textContent="请允许使用前置摄像头";
- let capture=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:"user",width:{ideal:480},height:{ideal:360}}});if(session!==run){capture.getTracks().forEach(t=>t.stop());return}stream=capture;video.srcObject=stream;await video.play();
- msg.textContent="正在准备手势识别…";await loadHands();if(!model){model=new Hands({locateFile:f=>"hands/"+f});model.setOptions({maxNumHands:1,modelComplexity:0,minDetectionConfidence:.65,minTrackingConfidence:.6});model.onResults(handsResult)}
- await model.send({image:video});if(session!==run)return;video.hidden=false;live=true;cam.querySelector("span").textContent="关闭隔空手势";msg.textContent="已开启 · 请将手掌放入预览框";
- async function track(){if(session!==run)return;try{await model.send({image:video});if(session===run)setTimeout(track,65)}catch{if(session===run)stopCamera("识别中断，可重新开启或点选下方互动")}}setTimeout(track,65);
- }catch(e){if(session===run)stopCamera(e.name==="NotAllowedError"?"摄像头权限未开启，可点选下方互动":e.message==="secure"?"请通过 HTTPS 或本机预览开启摄像头":"摄像头或模型未就绪，可重新开启或点选下方互动")}finally{cam.disabled=false}};
-addEventListener("pagehide",()=>stopCamera(""));mode("tree");
+const loadedScripts = new Map();
+function loadScript(name) {
+  if (!loadedScripts.has(name)) {
+    const request = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = new URL("hands/" + name, document.baseURI).href;
+      script.onload = () => { script.remove(); resolve(); };
+      script.onerror = () => {
+        loadedScripts.delete(name);
+        script.remove();
+        reject(new Error("无法读取 " + name));
+      };
+      document.head.append(script);
+    });
+    loadedScripts.set(name, request);
+  }
+  return loadedScripts.get(name);
+}
 
+let initializing;
+async function createDetector() {
+  await loadScript("vision18.js");
+  const simd = await handVision.FilesetResolver.isSimdSupported();
+  const variant = simd ? "fast18.js" : "basic18.js";
+  await Promise.all([loadScript(variant), loadScript("landmarks18.js")]);
+  const wasmUrl = URL.createObjectURL(new Blob([handAssets.wasm], {type:"application/wasm"}));
+  const loaderUrl = URL.createObjectURL(new Blob([handAssets.loader], {type:"text/javascript"}));
+  try {
+    return await handVision.HandLandmarker.createFromOptions({
+      wasmLoaderPath: loaderUrl, wasmBinaryPath: wasmUrl
+    }, {
+      baseOptions: {modelAssetBuffer: handAssets.weights.slice(), delegate:"CPU"},
+      runningMode: "VIDEO", numHands: 1,
+      minHandDetectionConfidence: .5, minTrackingConfidence: .5
+    });
+  } finally {
+    URL.revokeObjectURL(wasmUrl);
+    URL.revokeObjectURL(loaderUrl);
+  }
+}
+function loadHands() {
+  if (!initializing) initializing = createDetector().finally(() => { initializing = null; });
+  return initializing;
+}
+const cam = $("camera"), video = $("video");
+const cameraLabel = cam.querySelector("span");
+const inWeChat = /MicroMessenger/i.test(navigator.userAgent);
+const browserName = /iPhone|iPad|iPod/.test(navigator.userAgent) ? "Safari" : "Chrome";
+const browserHint = inWeChat ? "微信右上角「…」→ 在浏览器打开，使用 " + browserName : "请用 " + browserName + " 打开链接";
+let pending = false;
+let timer;
+function stopCamera(text) {
+  run++;
+  clearTimeout(timer);
+  live = pending = false;
+  if (stream) stream.getTracks().forEach(track => track.stop());
+  stream = null;
+  video.pause();
+  video.srcObject = null;
+  video.hidden = true;
+  cameraLabel.textContent = "开启隔空手势";
+  msg.textContent = text;
+  candidate = confirmed = "";
+  lastPalm = null;
+  const previous = model;
+  model = null;
+  if (previous) Promise.resolve().then(() => previous.close()).catch(() => {});
+}
+function cameraError(error, phase) {
+  console.error("手势识别", phase, error);
+  if (phase === "model" && error.message?.startsWith("无法读取")) return error.message + "，请检查网站文件是否上传完整";
+  if (phase === "model" && /WebGL|context/i.test(error.message)) return "图形加速不可用。" + browserHint;
+  if (phase === "model") return "镜头已授权，手势识别加载失败。请换网络重试，或" + browserHint;
+  if (error.name === "NotAllowedError" || error.name === "SecurityError")
+    return "请允许相机权限后重试。" + browserHint;
+  if (error.name === "NotReadableError") return "请关闭正在使用相机的应用，再试一次";
+  if (error.name === "NotFoundError") return "没有找到可用摄像头。" + browserHint;
+  return "摄像头未能启动。" + browserHint;
+}
+cam.onclick = async () => {
+  if (live || pending) return stopCamera("已关闭摄像头");
+  if (!window.isSecureContext) {
+    msg.textContent = "请用 HTTPS 网址打开后再开启相机";
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia) {
+    msg.textContent = "当前浏览器未提供相机接口。" + browserHint;
+    return;
+  }
+  const session = ++run;
+  pending = true;
+  cameraLabel.textContent = "取消开启";
+  msg.textContent = "请允许使用前置摄像头";
+  let phase = "camera";
+  try {
+    const capture = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {facingMode:{ideal:"user"},width:{ideal:480},height:{ideal:360},frameRate:{ideal:20}}
+    });
+    if (session !== run) {
+      capture.getTracks().forEach(track => track.stop());
+      return;
+    }
+    stream = capture;
+    capture.getVideoTracks()[0].onended = () => {
+      if (session === run) stopCamera("摄像头连接中断，请重新开启");
+    };
+    video.muted = true;
+    video.autoplay = true;
+    video.playsInline = true;
+    video.setAttribute("webkit-playsinline", "true");
+    video.setAttribute("x5-playsinline", "true");
+    video.hidden = false;
+    video.srcObject = capture;
+    msg.textContent = "正在打开镜头…";
+    timer = setTimeout(() => {
+      if (session === run) stopCamera("未收到镜头画面。" + browserHint);
+    }, 15000);
+    await video.play();
+    if (session !== run) return;
+    clearTimeout(timer);
+    phase = "model";
+    cameraLabel.textContent = "关闭隔空手势";
+    msg.textContent = "镜头已开启，正在加载手势识别（首次约 10 MB）";
+    timer = setTimeout(() => {
+      if (session !== run) return;
+      msg.textContent = "识别文件加载较慢，可继续等待或换网络重试";
+      timer = setTimeout(() => {
+        if (session === run) stopCamera("识别文件加载超时，请换网络再试");
+      }, 105000);
+    }, 15000);
+    const hands = await loadHands();
+    if (session !== run) {
+      if (!pending && model !== hands) hands.close();
+      return;
+    }
+    model = hands;
+    // Use a small canvas to normalize portrait camera frames on mobile.
+    const input = document.createElement("canvas");
+    const context = input.getContext("2d");
+    async function track() {
+      if (session !== run) return;
+      try {
+        if (video.readyState >= 2 && video.videoWidth && video.videoHeight) {
+          const scale = Math.min(1, 480 / Math.max(video.videoWidth, video.videoHeight));
+          const w = Math.round(video.videoWidth * scale), h = Math.round(video.videoHeight * scale);
+          if (input.width !== w || input.height !== h) {
+            input.width = w;
+            input.height = h;
+          }
+          context.drawImage(video, 0, 0, w, h);
+          const result = hands.detectForVideo(input, performance.now());
+          handsResult({multiHandLandmarks:result.landmarks});
+          if (session !== run) return;
+          if (!live) {
+            clearTimeout(timer);
+            live = true;
+            pending = false;
+            msg.textContent = "识别已就绪，请张开手掌或握拳";
+          }
+        }
+        if (session === run) setTimeout(track, 75);
+      } catch (error) {
+        if (session === run) stopCamera(cameraError(error, phase));
+      }
+    }
+    track();
+  } catch (error) {
+    if (session === run) stopCamera(cameraError(error, phase));
+  }
+};
+addEventListener("pagehide", () => stopCamera(""));
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && stream) stopCamera("已暂停，请重新开启手势");
+});
+mode("tree");
 const soundtrack = $("soundtrack");
 const musicButtons = document.querySelectorAll(".music-toggle");
 soundtrack.volume = 0.58;
