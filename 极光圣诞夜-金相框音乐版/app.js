@@ -37,17 +37,53 @@ scene.onpointerdown=e=>{scene.setPointerCapture(e.pointerId);dragging=e.clientX;
 scene.onpointermove=e=>{if(dragging!==null){let dx=e.clientX-dragging;if(Math.abs(dx)>1)clearTimeout(hold);rotation+=dx*.009;dragging=e.clientX}};
 scene.onlostpointercapture=()=>{dragging=null;clearTimeout(hold);if(held)mode(previousMode);held=false};
 let spaceMode=null;addEventListener("keydown",e=>{if(e.code==="Space"&&!card.open&&!guide.open&&!e.target.closest("button,input,label")){e.preventDefault();if(spaceMode===null){spaceMode=window.treeMode||"tree";mode("stars")}}});function endSpace(){if(spaceMode!==null){mode(spaceMode);spaceMode=null}}addEventListener("keyup",e=>{if(e.code==="Space")endSpace()});addEventListener("blur",endSpace);
-function classify(p){const d=(a,b)=>Math.hypot(p[a].x-p[b].x,p[a].y-p[b].y);const open=[8,12,16,20].map(t=>d(t,0)>d(t-2,0)*1.17);if(d(4,8)<d(5,17)*.31 && (open[1]||open[2]||open[3]||d(8,0)>d(5,0)*1.12))return "card";if(open[0]&&open[1]&&!open[2]&&!open[3])return "snow";let count=open.filter(Boolean).length;return count>=3?"stars":count===0?"tree":""}
-let candidate="",since=0,confirmed="",lastPalm=null;
-function handsResult(result){let p=result.multiHandLandmarks?.[0],t=performance.now();if(!p){lastPalm=null;if(candidate!=="away"){candidate="away";since=t}if(t-since>350)confirmed="";return}
- if(lastPalm!==null&&!card.open&&!guide.open)rotation+=(lastPalm-p[9].x)*5;lastPalm=p[9].x;
- let input=classify(p);if(input!==candidate){candidate=input;since=t;return}if(t-since<190||input===confirmed)return;confirmed=input;if(input&&!guide.open&&(!card.open||input==="card"))act(input)}
+
+let frameRatio=1;
+function classify(p){
+ const d=(a,b)=>Math.hypot((p[a].x-p[b].x)*frameRatio,p[a].y-p[b].y);
+ const open=[8,12,16,20].map(t=>d(t,0)>d(t-2,0)*1.13 && d(t,t-3)>d(t-2,t-3)*1.4);
+ const count=open.filter(Boolean).length;
+ if(d(4,8)<Math.max(d(5,17),d(9,0))*.34 && (open[1]||open[2]||open[3]))return "card";
+ if(open[0]&&open[1]&&!open[2]&&!open[3])return "snow";
+ return count>=3?"stars":count===0?"tree":"";
+}
+let candidate="",since=0,confirmed="",lastPalm=null,lastSeen=0;
+const gestures={stars:"张开手掌 · 散星光",tree:"握拳 · 聚成树",card:"捏合 · 贺卡",snow:"V 字 · 落初雪"};
+function handsResult(result){
+ const p=result.multiHandLandmarks?.[0],t=performance.now();
+ if(!p || p.length!==21){
+   lastPalm=null;
+   if(t-lastSeen>420){
+     candidate=confirmed="";
+     video.style.outline="";
+     msg.textContent="未看到手，请将整只手放在镜头中央";
+   }
+   return;
+ }
+ lastSeen=t;
+ video.style.outline="2px solid #86eac2";
+ if(lastPalm!==null&&!card.open&&!guide.open)rotation+=(lastPalm-p[9].x)*5;
+ lastPalm=p[9].x;
+ const input=classify(p);
+ if(input!==candidate){candidate=input;since=t}
+ if(!input || guide.open || (card.open && input!=="card")){
+   if(t-since>160)confirmed="";
+   msg.textContent="已看到手，请张开五指或握拳";
+   return;
+ }
+ if(t-since>=135&&input!==confirmed){
+   confirmed=input;
+   act(input);
+ }
+ msg.textContent=confirmed===input?"已识别 · "+gestures[input]:"已看到手，请保持手势";
+}
+const appleDevice=/iPhone|iPod|iPad|Macintosh|Mac OS X/.test(navigator.userAgent);
 const loadedScripts = new Map();
 function loadScript(name) {
   if (!loadedScripts.has(name)) {
     const request = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = new URL("hands/" + name, document.baseURI).href;
+      script.src = new URL("hands/" + name + "?v=1224", document.baseURI).href;
       script.onload = () => { script.remove(); resolve(); };
       script.onerror = () => {
         loadedScripts.delete(name);
@@ -64,7 +100,7 @@ function loadScript(name) {
 let initializing;
 async function createDetector() {
   await loadScript("vision18.js");
-  const simd = await handVision.FilesetResolver.isSimdSupported();
+  const simd = !appleDevice && await handVision.FilesetResolver.isSimdSupported();
   const variant = simd ? "fast18.js" : "basic18.js";
   await Promise.all([loadScript(variant), loadScript("landmarks18.js")]);
   const wasmUrl = URL.createObjectURL(new Blob([handAssets.wasm], {type:"application/wasm"}));
@@ -74,8 +110,8 @@ async function createDetector() {
       wasmLoaderPath: loaderUrl, wasmBinaryPath: wasmUrl
     }, {
       baseOptions: {modelAssetBuffer: handAssets.weights.slice(), delegate:"CPU"},
-      runningMode: "VIDEO", numHands: 1,
-      minHandDetectionConfidence: .5, minTrackingConfidence: .5
+      canvas: document.createElement("canvas"), runningMode: "VIDEO", numHands: 1,
+      minHandDetectionConfidence: .36, minHandPresenceConfidence: .4, minTrackingConfidence: .4
     });
   } finally {
     URL.revokeObjectURL(wasmUrl);
@@ -105,7 +141,7 @@ function stopCamera(text) {
   cameraLabel.textContent = "开启隔空手势";
   msg.textContent = text;
   candidate = confirmed = "";
-  lastPalm = null;
+  lastPalm = null; lastSeen=0; video.style.outline="";
   const previous = model;
   model = null;
   if (previous) Promise.resolve().then(() => previous.close()).catch(() => {});
@@ -179,33 +215,76 @@ cam.onclick = async () => {
       return;
     }
     model = hands;
-    // Use a small canvas to normalize portrait camera frames on mobile.
+
     const input = document.createElement("canvas");
-    const context = input.getContext("2d");
-    async function track() {
-      if (session !== run) return;
-      try {
-        if (video.readyState >= 2 && video.videoWidth && video.videoHeight) {
-          const scale = Math.min(1, 480 / Math.max(video.videoWidth, video.videoHeight));
-          const w = Math.round(video.videoWidth * scale), h = Math.round(video.videoHeight * scale);
-          if (input.width !== w || input.height !== h) {
-            input.width = w;
-            input.height = h;
+    const context = input.getContext("2d",{alpha:false,willReadFrequently:true});
+    // Some live streams expose a constant currentTime despite presenting new frames.
+    let presented=0, consumed=0;
+    function onFrame(){
+      if(session!==run)return;
+      presented++;
+      video.requestVideoFrameCallback(onFrame);
+    }
+    if(typeof video.requestVideoFrameCallback==="function")video.requestVideoFrameCallback(onFrame);
+    let lastTime=-1, lastFrame=performance.now(), lastStamp=-1, lastRetry=0;
+    let imageMode=false, direct=false, misses=0;
+    async function switchMode(){
+      await hands.setOptions({runningMode:"IMAGE"});
+      imageMode=true;
+      misses=0;
+    }
+    async function track(){
+      if(session!==run)return;
+      try{
+        const now=performance.now();
+        if(video.readyState<2 || !video.videoWidth || !video.videoHeight || video.paused || (video.currentTime===lastTime && consumed===presented && (presented>0 || now-lastFrame<160))){
+          if(now-lastFrame>12000)return stopCamera("相机画面已暂停，请重新开启。"+browserHint);
+          if(now-lastFrame>1800 && now-lastRetry>1500){
+            lastRetry=now;
+            msg.textContent="正在恢复镜头画面…";
+            video.play().catch(()=>{});
           }
-          context.drawImage(video, 0, 0, w, h);
-          const result = hands.detectForVideo(input, performance.now());
-          handsResult({multiHandLandmarks:result.landmarks});
-          if (session !== run) return;
-          if (!live) {
-            clearTimeout(timer);
-            live = true;
-            pending = false;
-            msg.textContent = "识别已就绪，请张开手掌或握拳";
-          }
+          setTimeout(track,80);
+          return;
         }
-        if (session === run) setTimeout(track, 75);
-      } catch (error) {
-        if (session === run) stopCamera(cameraError(error, phase));
+        lastFrame=now;
+        consumed=presented; lastTime=video.currentTime;
+        const scale=Math.min(1,480/Math.max(video.videoWidth,video.videoHeight));
+        const w=Math.round(video.videoWidth*scale),h=Math.round(video.videoHeight*scale);
+        if(input.width!==w || input.height!==h){input.width=w; input.height=h}
+        frameRatio=w/h;
+        context.drawImage(video,0,0,w,h);
+        // Explicit RGBA pixels avoid WebKit's accelerated canvas texture upload.
+        const frame=direct?input:context.getImageData(0,0,w,h);
+        lastStamp=Math.max(lastStamp+1,Math.round(now));
+        let result;
+        try{
+          result=imageMode?hands.detect(frame):hands.detectForVideo(frame,lastStamp);
+        }catch(e){
+          if(imageMode && direct)throw e;
+          direct=true;
+          if(!imageMode)await switchMode();
+          if(session===run)setTimeout(track,100);
+          return;
+        }
+        if(session!==run)return;
+        if(!live){
+          clearTimeout(timer);live=true;pending=false;
+          msg.textContent="请在镜头中央张开五指";
+        }
+        handsResult({multiHandLandmarks:result.landmarks});
+        if(result.landmarks?.[0]?.length===21)misses=0;
+        else if(++misses>=32){
+          // Re-detect from scratch if temporal tracking never locks on.
+          if(!imageMode)await switchMode();
+          else {direct=!direct;misses=0}
+        }
+        if(session===run)setTimeout(track,imageMode?85:60);
+      }catch(error){
+        if(session===run){
+          console.error("手势处理失败",error);
+          stopCamera("手势识别中断，请重新开启。"+browserHint);
+        }
       }
     }
     track();
